@@ -1,0 +1,171 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  FlatList,
+  TouchableOpacity,
+  StyleSheet,
+  SafeAreaView,
+} from 'react-native';
+import { Tweet } from '../types';
+import { Colors, Spacing } from '../utils/theme';
+import TweetCard from '../components/TweetCard';
+import Avatar from '../components/Avatar';
+import { CURRENT_USER } from '../data/mockData';
+import { formatCount } from '../utils/format';
+import { useTweetStore } from '../store/tweetStore';
+
+type ProfileTab = 'tweets' | 'replies' | 'media' | 'likes';
+
+const ProfileScreen: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<ProfileTab>('tweets');
+  const { tweets, toggleLike, toggleRetweet, toggleBookmark } = useTweetStore();
+
+  const myTweets = tweets.filter(t => t.author.id === CURRENT_USER.id);
+
+  const mediaTweets = myTweets.filter(t => t.imageUrls && t.imageUrls.length > 0);
+
+  const likedTweets = tweets.filter(t => t.isLiked);
+
+  const getTabTweets = (): Tweet[] => {
+    switch (activeTab) {
+      case 'tweets':  return myTweets;
+      case 'replies': return myTweets;
+      case 'media':   return mediaTweets;
+      case 'likes':   return likedTweets;
+    }
+  };
+
+  const TABS: { key: ProfileTab; label: string }[] = [
+    { key: 'tweets',  label: 'ツイート' },
+    { key: 'replies', label: '返信' },
+    { key: 'media',   label: 'メディア' },
+    { key: 'likes',   label: 'いいね' },
+  ];
+
+  const renderHeader = () => (
+    <View>
+      {/* バナー */}
+      <View style={styles.banner} />
+
+      {/* プロフィール情報 */}
+      <View style={styles.profileSection}>
+        <View style={styles.avatarRow}>
+          <Avatar uri={CURRENT_USER.avatarUrl} size={72} />
+          <TouchableOpacity style={styles.editButton}>
+            <Text style={styles.editButtonText}>プロフィールを編集</Text>
+          </TouchableOpacity>
+        </View>
+
+        <Text style={styles.displayName}>{CURRENT_USER.name}</Text>
+        <Text style={styles.handle}>@{CURRENT_USER.username}</Text>
+        <Text style={styles.bio}>{CURRENT_USER.bio}</Text>
+
+        <View style={styles.joinedRow}>
+          <Text style={styles.joinedText}>📅 {CURRENT_USER.joinedDate}に参加</Text>
+        </View>
+
+        <View style={styles.statsRow}>
+          <TouchableOpacity style={styles.stat}>
+            <Text style={styles.statNumber}>{formatCount(CURRENT_USER.followingCount)}</Text>
+            <Text style={styles.statLabel}> フォロー中</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.stat}>
+            <Text style={styles.statNumber}>{formatCount(CURRENT_USER.followersCount)}</Text>
+            <Text style={styles.statLabel}> フォロワー</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.stat}>
+            <Text style={styles.statNumber}>{formatCount(myTweets.length)}</Text>
+            <Text style={styles.statLabel}> ツイート</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* タブ */}
+      <View style={styles.tabs}>
+        {TABS.map(tab => (
+          <TouchableOpacity
+            key={tab.key}
+            style={styles.tab}
+            onPress={() => setActiveTab(tab.key)}
+          >
+            <Text style={[styles.tabText, activeTab === tab.key && styles.tabTextActive]}>
+              {tab.label}
+            </Text>
+            {activeTab === tab.key && <View style={styles.tabIndicator} />}
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
+
+  const renderEmpty = () => (
+    <View style={styles.emptyState}>
+      <Text style={styles.emptyText}>
+        {activeTab === 'likes' ? 'まだいいねしたツイートはありません' : 'まだツイートはありません'}
+      </Text>
+    </View>
+  );
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <FlatList
+        data={getTabTweets()}
+        keyExtractor={item => item.id}
+        ListHeaderComponent={renderHeader}
+        ListEmptyComponent={renderEmpty}
+        renderItem={({ item }) => (
+          <TweetCard
+            tweet={item}
+            onLike={toggleLike}
+            onRetweet={toggleRetweet}
+            onBookmark={toggleBookmark}
+          />
+        )}
+        showsVerticalScrollIndicator={false}
+      />
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: Colors.background },
+  banner: { height: 120, backgroundColor: Colors.primary, opacity: 0.3 },
+  profileSection: {
+    paddingHorizontal: Spacing.lg, paddingBottom: Spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border,
+  },
+  avatarRow: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end',
+    marginTop: -36, marginBottom: Spacing.md,
+  },
+  editButton: {
+    borderWidth: 1.5, borderColor: Colors.textSecondary, borderRadius: 20,
+    paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm,
+  },
+  editButtonText: { color: Colors.textPrimary, fontWeight: '700', fontSize: 14 },
+  displayName: { fontSize: 20, fontWeight: '800', color: Colors.textPrimary },
+  handle: { fontSize: 15, color: Colors.textSecondary, marginTop: 2 },
+  bio: { fontSize: 15, color: Colors.textPrimary, lineHeight: 22, marginTop: Spacing.sm },
+  joinedRow: { marginTop: Spacing.sm },
+  joinedText: { fontSize: 14, color: Colors.textSecondary },
+  statsRow: { flexDirection: 'row', marginTop: Spacing.md, gap: Spacing.lg },
+  stat: { flexDirection: 'row' },
+  statNumber: { fontSize: 15, fontWeight: '700', color: Colors.textPrimary },
+  statLabel: { fontSize: 15, color: Colors.textSecondary },
+  tabs: {
+    flexDirection: 'row',
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border,
+  },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: Spacing.md, position: 'relative' },
+  tabText: { fontSize: 15, color: Colors.textSecondary, fontWeight: '500' },
+  tabTextActive: { color: Colors.textPrimary, fontWeight: '700' },
+  tabIndicator: {
+    position: 'absolute', bottom: 0, height: 3, width: 40,
+    backgroundColor: Colors.primary, borderRadius: 2,
+  },
+  emptyState: { padding: Spacing.xxl, alignItems: 'center' },
+  emptyText: { color: Colors.textSecondary, fontSize: 15 },
+});
+
+export default ProfileScreen;
