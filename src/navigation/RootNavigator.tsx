@@ -4,16 +4,17 @@
  *
  * 構造：
  *   NativeStackNavigator（ルート）
- *   └── TabNavigator（BottomTab）
- *       ├── HomeScreen        # ホーム
- *       ├── SearchScreen      # 検索
- *       ├── NotificationsScreen # 通知
- *       ├── MessagesScreen    # DM
- *       └── ProfileScreen     # プロフィール
- *   └── TweetDetailScreen     # ツイート詳細（スタック遷移）
+ *   ├── LoginScreen           # 未ログイン時の最初の画面
+ *   ├── TabNavigator（BottomTab）
+ *   │   ├── HomeScreen
+ *   │   ├── SearchScreen
+ *   │   ├── NotificationsScreen
+ *   │   ├── MessagesScreen
+ *   │   └── ProfileScreen
+ *   ├── TweetDetailScreen     # ツイート詳細（スタック遷移）
  *   └── UserProfileScreen     # ユーザープロフィール（スタック遷移）
  *
- * タブ画面はボトムタブで切り替え、詳細系画面はスタックで右スライド遷移する
+ * isLoggedIn の状態に応じて初期画面を切り替える
  */
 
 import React from 'react';
@@ -22,7 +23,9 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { FontAwesome } from '@expo/vector-icons';
 import { Colors } from '../utils/theme';
+import { useAuthStore } from '../store/authStore';
 
+import LoginScreen from '../screens/LoginScreen';
 import HomeScreen from '../screens/HomeScreen';
 import SearchScreen from '../screens/SearchScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
@@ -31,19 +34,17 @@ import ProfileScreen from '../screens/ProfileScreen';
 import TweetDetailScreen from '../screens/TweetDetailScreen';
 import UserProfileScreen from '../screens/UserProfileScreen';
 
-/** BottomTab ナビゲーターのインスタンス */
 const Tab = createBottomTabNavigator();
-
-/** NativeStack ナビゲーターのインスタンス */
 const Stack = createNativeStackNavigator();
 
 /**
  * BottomTab ナビゲーター
+ * ログイン後のメイン画面群を管理する
  */
 const TabNavigator = () => (
   <Tab.Navigator
     screenOptions={{
-      headerShown: false, // 各画面で独自ヘッダーを実装するため非表示
+      headerShown: false,
       tabBarStyle: {
         backgroundColor: Colors.background,
         borderTopColor: Colors.border,
@@ -52,12 +53,11 @@ const TabNavigator = () => (
         paddingTop: 8,
         height: 70,
       },
-      tabBarActiveTintColor: Colors.textPrimary,   // 選択中タブの色
-      tabBarInactiveTintColor: Colors.textSecondary, // 非選択タブの色
-      tabBarShowLabel: false, // ラベル非表示（アイコンのみ）
+      tabBarActiveTintColor: Colors.textPrimary,
+      tabBarInactiveTintColor: Colors.textSecondary,
+      tabBarShowLabel: false,
     }}
   >
-    {/* ホーム：タイムラインを表示 */}
     <Tab.Screen
       name="Home"
       component={HomeScreen}
@@ -65,8 +65,6 @@ const TabNavigator = () => (
         tabBarIcon: ({ color }) => <FontAwesome name="home" size={24} color={color} />,
       }}
     />
-
-    {/* 検索：ユーザー検索・トレンド表示 */}
     <Tab.Screen
       name="Search"
       component={SearchScreen}
@@ -74,20 +72,15 @@ const TabNavigator = () => (
         tabBarIcon: ({ color }) => <FontAwesome name="search" size={22} color={color} />,
       }}
     />
-
-    {/* 通知：いいね・フォロー・リプライの通知一覧 */}
     <Tab.Screen
       name="Notifications"
       component={NotificationsScreen}
       options={{
-        // focused（選択中）かどうかでアイコンを塗りつぶし/アウトラインに切り替え
         tabBarIcon: ({ color, focused }) => (
           <FontAwesome name={focused ? 'bell' : 'bell-o'} size={22} color={color} />
         ),
       }}
     />
-
-    {/* メッセージ：DM一覧・チャット画面 */}
     <Tab.Screen
       name="Messages"
       component={MessagesScreen}
@@ -97,8 +90,6 @@ const TabNavigator = () => (
         ),
       }}
     />
-
-    {/* プロフィール：自分のプロフィール・ツイート一覧 */}
     <Tab.Screen
       name="Profile"
       component={ProfileScreen}
@@ -113,28 +104,38 @@ const TabNavigator = () => (
 
 /**
  * ルートナビゲーター
+ * isLoggedIn の状態に応じて初期画面を切り替える
+ * - 未ログイン → Login 画面
+ * - ログイン済み → Main（タブ）画面
  */
-const RootNavigator = () => (
-  <NavigationContainer>
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
-      {/* メイン画面 */}
-      <Stack.Screen name="Main" component={TabNavigator} />
+const RootNavigator = () => {
+  const { isLoggedIn } = useAuthStore();
 
-      {/* ツイート詳細：タイムラインのツイートをタップで遷移 */}
-      <Stack.Screen
-        name="TweetDetail"
-        component={TweetDetailScreen}
-        options={{ animation: 'slide_from_right' }}
-      />
-
-      {/* ユーザープロフィール：アバターをタップで遷移 */}
-      <Stack.Screen
-        name="UserProfile"
-        component={UserProfileScreen}
-        options={{ animation: 'slide_from_right' }}
-      />
-    </Stack.Navigator>
-  </NavigationContainer>
-);
+  return (
+    <NavigationContainer>
+      <Stack.Navigator screenOptions={{ headerShown: false }}>
+        {!isLoggedIn ? (
+          // 未ログイン時はログイン画面のみ表示
+          <Stack.Screen name="Login" component={LoginScreen} />
+        ) : (
+          // ログイン済みはタブ画面・詳細画面を表示
+          <>
+            <Stack.Screen name="Main" component={TabNavigator} />
+            <Stack.Screen
+              name="TweetDetail"
+              component={TweetDetailScreen}
+              options={{ animation: 'slide_from_right' }}
+            />
+            <Stack.Screen
+              name="UserProfile"
+              component={UserProfileScreen}
+              options={{ animation: 'slide_from_right' }}
+            />
+          </>
+        )}
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+};
 
 export default RootNavigator;

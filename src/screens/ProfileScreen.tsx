@@ -14,23 +14,34 @@ import Avatar from '../components/Avatar';
 import { CURRENT_USER } from '../data/mockData';
 import { formatCount } from '../utils/format';
 import { useTweetStore } from '../store/tweetStore';
+import { useAuthStore } from '../store/authStore';
+import { Alert } from 'react-native';
 
 type ProfileTab = 'tweets' | 'replies' | 'media' | 'likes';
 
 const ProfileScreen: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ProfileTab>('tweets');
   const { tweets, toggleLike, toggleRetweet, toggleBookmark } = useTweetStore();
+  const { logout } = useAuthStore();
 
+  const handleLogout = () => {
+    Alert.alert('ログアウト', 'ログアウトしますか？', [
+      { text: 'キャンセル', style: 'cancel' },
+      { text: 'ログアウト', style: 'destructive', onPress: logout },
+    ]);
+  };
+
+  // 自分のツイートだけ絞り込む
   const myTweets = tweets.filter(t => t.author.id === CURRENT_USER.id);
-
+  // 画像ありのツイート
   const mediaTweets = myTweets.filter(t => t.imageUrls && t.imageUrls.length > 0);
-
+  // いいねしたツイート
   const likedTweets = tweets.filter(t => t.isLiked);
 
   const getTabTweets = (): Tweet[] => {
     switch (activeTab) {
       case 'tweets':  return myTweets;
-      case 'replies': return myTweets;
+      case 'replies': return myTweets; // 本番はreplyToがあるもの
       case 'media':   return mediaTweets;
       case 'likes':   return likedTweets;
     }
@@ -50,10 +61,18 @@ const ProfileScreen: React.FC = () => {
 
       {/* プロフィール情報 */}
       <View style={styles.profileSection}>
-        <View style={styles.avatarRow}>
-          <Avatar uri={CURRENT_USER.avatarUrl} size={72} />
+        {/* アバター */}
+        <View style={styles.avatarWrapper}>
+          <Avatar uri={CURRENT_USER.avatarUrl} size={80} />
+        </View>
+
+        {/* ボタン（右寄せ） */}
+        <View style={styles.headerButtons}>
           <TouchableOpacity style={styles.editButton}>
             <Text style={styles.editButtonText}>プロフィールを編集</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+            <Text style={styles.logoutButtonText}>ログアウト</Text>
           </TouchableOpacity>
         </View>
 
@@ -135,15 +154,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg, paddingBottom: Spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border,
   },
-  avatarRow: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end',
-    marginTop: -36, marginBottom: Spacing.md,
+  avatarWrapper: {
+    marginTop: -40,
+    marginBottom: Spacing.sm,
+  },
+  headerButtons: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: Spacing.sm,
+    marginTop: -Spacing.xxl,
+    marginBottom: Spacing.md,
   },
   editButton: {
     borderWidth: 1.5, borderColor: Colors.textSecondary, borderRadius: 20,
-    paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs,
   },
-  editButtonText: { color: Colors.textPrimary, fontWeight: '700', fontSize: 14 },
+  editButtonText: { color: Colors.textPrimary, fontWeight: '700', fontSize: 13 },
+  logoutButton: {
+    borderWidth: 1.5, borderColor: Colors.danger, borderRadius: 20,
+    paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs,
+  },
+  logoutButtonText: { color: Colors.danger, fontWeight: '700', fontSize: 13 },
   displayName: { fontSize: 20, fontWeight: '800', color: Colors.textPrimary },
   handle: { fontSize: 15, color: Colors.textSecondary, marginTop: 2 },
   bio: { fontSize: 15, color: Colors.textPrimary, lineHeight: 22, marginTop: Spacing.sm },
