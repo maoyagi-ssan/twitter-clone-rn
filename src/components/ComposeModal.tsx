@@ -18,7 +18,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { Colors, Spacing } from '../utils/theme';
 import { Tweet } from '../types';
-import { CURRENT_USER } from '../data/mockData';
+import { useUserStore } from '../store/userStore';
 
 interface ComposeModalProps {
   visible: boolean;
@@ -31,6 +31,7 @@ const MAX_CHARS = 280;
 const MAX_IMAGES = 4;
 
 const ComposeModal: React.FC<ComposeModalProps> = ({ visible, onClose, onSubmit, replyTo }) => {
+  const { profile } = useUserStore();
   const [text, setText] = useState('');
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [locationText, setLocationText] = useState<string | null>(null);
@@ -131,6 +132,7 @@ const ComposeModal: React.FC<ComposeModalProps> = ({ visible, onClose, onSubmit,
           style={styles.container}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
+          {/* ヘッダー */}
           <View style={styles.header}>
             <TouchableOpacity onPress={handleClose} style={styles.cancelButton}>
               <Text style={styles.cancelText}>キャンセル</Text>
@@ -145,6 +147,7 @@ const ComposeModal: React.FC<ComposeModalProps> = ({ visible, onClose, onSubmit,
           </View>
 
           <ScrollView style={styles.scrollArea} keyboardShouldPersistTaps="handled">
+            {/* 返信先 */}
             {replyTo && (
               <View style={styles.replyContext}>
                 <Image source={{ uri: replyTo.author.avatarUrl }} style={styles.replyAvatar} />
@@ -155,8 +158,9 @@ const ComposeModal: React.FC<ComposeModalProps> = ({ visible, onClose, onSubmit,
               </View>
             )}
 
+            {/* 入力エリア */}
             <View style={styles.composeArea}>
-              <Image source={{ uri: CURRENT_USER.avatarUrl }} style={styles.avatar} />
+              <Image source={{ uri: profile?.avatarUrl }} style={styles.avatar} />
               <View style={styles.inputWrapper}>
                 {replyTo && (
                   <Text style={styles.replyingTo}>@{replyTo.author.username} に返信</Text>
@@ -172,6 +176,7 @@ const ComposeModal: React.FC<ComposeModalProps> = ({ visible, onClose, onSubmit,
                   maxLength={MAX_CHARS + 10}
                 />
 
+                {/* 画像プレビュー */}
                 {selectedImages.length > 0 && (
                   <View style={[styles.imageGrid, selectedImages.length > 1 && styles.imageGridMultiple]}>
                     {selectedImages.map((uri, index) => (
@@ -191,6 +196,7 @@ const ComposeModal: React.FC<ComposeModalProps> = ({ visible, onClose, onSubmit,
                   </View>
                 )}
 
+                {/* 位置情報タグ */}
                 {locationText && (
                   <TouchableOpacity style={styles.locationTag} onPress={() => setLocationText(null)}>
                     <FontAwesome name="map-marker" size={13} color={Colors.primary} />
@@ -202,6 +208,7 @@ const ComposeModal: React.FC<ComposeModalProps> = ({ visible, onClose, onSubmit,
             </View>
           </ScrollView>
 
+          {/* フッター */}
           <View style={styles.footer}>
             <View style={styles.footerIcons}>
               <TouchableOpacity style={styles.iconButton} onPress={pickFromLibrary}>

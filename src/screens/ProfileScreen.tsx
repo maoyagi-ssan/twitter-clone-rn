@@ -6,16 +6,18 @@ import {
   TouchableOpacity,
   StyleSheet,
   SafeAreaView,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { Tweet } from '../types';
 import { Colors, Spacing } from '../utils/theme';
 import TweetCard from '../components/TweetCard';
 import Avatar from '../components/Avatar';
-import { CURRENT_USER } from '../data/mockData';
 import { formatCount } from '../utils/format';
 import { useTweetStore } from '../store/tweetStore';
 import { useAuthStore } from '../store/authStore';
-import { Alert } from 'react-native';
+import { useUserStore } from '../store/userStore';
+import { useNavigation } from '@react-navigation/native';
 
 type ProfileTab = 'tweets' | 'replies' | 'media' | 'likes';
 
@@ -23,6 +25,8 @@ const ProfileScreen: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ProfileTab>('tweets');
   const { tweets, toggleLike, toggleRetweet, toggleBookmark } = useTweetStore();
   const { logout } = useAuthStore();
+  const { profile, isLoading } = useUserStore();
+  const navigation = useNavigation<any>();
 
   const handleLogout = () => {
     Alert.alert('ログアウト', 'ログアウトしますか？', [
@@ -31,17 +35,15 @@ const ProfileScreen: React.FC = () => {
     ]);
   };
 
-  // 自分のツイートだけ絞り込む
-  const myTweets = tweets.filter(t => t.author.id === CURRENT_USER.id);
-  // 画像ありのツイート
+  // 自分のツイートのみ表示（Firebase UIDで絞り込む）
+  const myTweets = tweets.filter(t => t.author.id === profile?.id);
   const mediaTweets = myTweets.filter(t => t.imageUrls && t.imageUrls.length > 0);
-  // いいねしたツイート
   const likedTweets = tweets.filter(t => t.isLiked);
 
   const getTabTweets = (): Tweet[] => {
     switch (activeTab) {
       case 'tweets':  return myTweets;
-      case 'replies': return myTweets; // 本番はreplyToがあるもの
+      case 'replies': return myTweets;
       case 'media':   return mediaTweets;
       case 'likes':   return likedTweets;
     }
@@ -54,21 +56,26 @@ const ProfileScreen: React.FC = () => {
     { key: 'likes',   label: 'いいね' },
   ];
 
+  if (isLoading || !profile) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <ActivityIndicator size={36} color={Colors.primary} style={{ flex: 1 }} />
+      </SafeAreaView>
+    );
+  }
+
   const renderHeader = () => (
     <View>
-      {/* バナー */}
       <View style={styles.banner} />
-
-      {/* プロフィール情報 */}
       <View style={styles.profileSection}>
         {/* アバター */}
         <View style={styles.avatarWrapper}>
-          <Avatar uri={CURRENT_USER.avatarUrl} size={80} />
+          <Avatar uri={profile.avatarUrl} size={80} />
         </View>
 
-        {/* ボタン（右寄せ） */}
+        {/* ボタン */}
         <View style={styles.headerButtons}>
-          <TouchableOpacity style={styles.editButton}>
+          <TouchableOpacity style={styles.editButton} onPress={() => navigation.navigate('EditProfile')}>
             <Text style={styles.editButtonText}>プロフィールを編集</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
@@ -76,21 +83,23 @@ const ProfileScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.displayName}>{CURRENT_USER.name}</Text>
-        <Text style={styles.handle}>@{CURRENT_USER.username}</Text>
-        <Text style={styles.bio}>{CURRENT_USER.bio}</Text>
+        <Text style={styles.displayName}>{profile.name}</Text>
+        <Text style={styles.handle}>@{profile.username}</Text>
+        {profile.bio ? (
+          <Text style={styles.bio}>{profile.bio}</Text>
+        ) : null}
 
         <View style={styles.joinedRow}>
-          <Text style={styles.joinedText}>📅 {CURRENT_USER.joinedDate}に参加</Text>
+          <Text style={styles.joinedText}>📅 {profile.joinedDate}に参加</Text>
         </View>
 
         <View style={styles.statsRow}>
           <TouchableOpacity style={styles.stat}>
-            <Text style={styles.statNumber}>{formatCount(CURRENT_USER.followingCount)}</Text>
+            <Text style={styles.statNumber}>{formatCount(profile.followingCount)}</Text>
             <Text style={styles.statLabel}> フォロー中</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.stat}>
-            <Text style={styles.statNumber}>{formatCount(CURRENT_USER.followersCount)}</Text>
+            <Text style={styles.statNumber}>{formatCount(profile.followersCount)}</Text>
             <Text style={styles.statLabel}> フォロワー</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.stat}>
@@ -100,7 +109,6 @@ const ProfileScreen: React.FC = () => {
         </View>
       </View>
 
-      {/* タブ */}
       <View style={styles.tabs}>
         {TABS.map(tab => (
           <TouchableOpacity
@@ -118,21 +126,19 @@ const ProfileScreen: React.FC = () => {
     </View>
   );
 
-  const renderEmpty = () => (
-    <View style={styles.emptyState}>
-      <Text style={styles.emptyText}>
-        {activeTab === 'likes' ? 'まだいいねしたツイートはありません' : 'まだツイートはありません'}
-      </Text>
-    </View>
-  );
-
   return (
     <SafeAreaView style={styles.container}>
       <FlatList
         data={getTabTweets()}
         keyExtractor={item => item.id}
         ListHeaderComponent={renderHeader}
-        ListEmptyComponent={renderEmpty}
+        ListEmptyComponent={
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyText}>
+              {activeTab === 'likes' ? 'まだいいねしたツイートはありません' : 'まだツイートはありません'}
+            </Text>
+          </View>
+        }
         renderItem={({ item }) => (
           <TweetCard
             tweet={item}
@@ -154,10 +160,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg, paddingBottom: Spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border,
   },
-  avatarWrapper: {
-    marginTop: -40,
-    marginBottom: Spacing.sm,
-  },
+  avatarWrapper: { marginTop: -40, marginBottom: Spacing.sm },
   headerButtons: {
     flexDirection: 'row',
     justifyContent: 'flex-end',

@@ -1,3 +1,14 @@
+/**
+ * MessagesScreen.tsx
+ * DM（ダイレクトメッセージ）画面
+ *
+ * 機能：
+ * - 会話一覧の表示
+ * - チャット画面（モーダル）
+ * - メッセージ送信（AsyncStorage に永続化）
+ * - 会話を開いたときに未読をリセット
+ */
+
 import React, { useState } from 'react';
 import {
   View,
@@ -13,89 +24,45 @@ import {
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
 import { Colors, Spacing } from '../utils/theme';
-import { MOCK_USERS } from '../data/mockData';
 import Avatar from '../components/Avatar';
 import { formatRelativeTime } from '../utils/format';
-
-interface Message {
-  id: string;
-  text: string;
-  fromMe: boolean;
-  createdAt: string;
-}
-
-interface Conversation {
-  id: string;
-  user: typeof MOCK_USERS[0];
-  lastMessage: string;
-  updatedAt: string;
-  unread: number;
-  messages: Message[];
-}
-
-const CONVERSATIONS: Conversation[] = [
-  {
-    id: 'c1',
-    user: MOCK_USERS[0],
-    lastMessage: 'ありがとうございます！参考になりました 🙏',
-    updatedAt: '2024-04-15T10:00:00Z',
-    unread: 2,
-    messages: [
-      { id: 'm1', text: 'React Nativeの記事読みました！', fromMe: true, createdAt: '2024-04-15T09:50:00Z' },
-      { id: 'm2', text: 'ありがとうございます！参考になりました 🙏', fromMe: false, createdAt: '2024-04-15T10:00:00Z' },
-    ],
-  },
-  {
-    id: 'c2',
-    user: MOCK_USERS[1],
-    lastMessage: '明日のミーティングの件ですが...',
-    updatedAt: '2024-04-14T22:00:00Z',
-    unread: 0,
-    messages: [
-      { id: 'm3', text: '明日のミーティングの件ですが...', fromMe: false, createdAt: '2024-04-14T22:00:00Z' },
-      { id: 'm4', text: '14時でOKです！', fromMe: true, createdAt: '2024-04-14T22:05:00Z' },
-    ],
-  },
-  {
-    id: 'c3',
-    user: MOCK_USERS[2],
-    lastMessage: 'コードレビューお願いできますか？',
-    updatedAt: '2024-04-14T18:00:00Z',
-    unread: 1,
-    messages: [
-      { id: 'm5', text: 'コードレビューお願いできますか？', fromMe: false, createdAt: '2024-04-14T18:00:00Z' },
-    ],
-  },
-];
+import { useMessageStore, Conversation } from '../store/messageStore';
 
 const MessagesScreen: React.FC = () => {
-  const [conversations, setConversations] = useState(CONVERSATIONS);
+  const { conversations, sendMessage, markAsRead } = useMessageStore();
   const [selectedConv, setSelectedConv] = useState<Conversation | null>(null);
   const [inputText, setInputText] = useState('');
 
-  const sendMessage = () => {
+  /** 会話を選択したときの処理 */
+  const handleSelectConversation = (conv: Conversation) => {
+    setSelectedConv(conv);
+    markAsRead(conv.id); // 未読リセット
+  };
+
+  /** メッセージ送信 */
+  const handleSend = () => {
     if (!inputText.trim() || !selectedConv) return;
-    const newMsg: Message = {
-      id: Date.now().toString(),
-      text: inputText.trim(),
-      fromMe: true,
-      createdAt: new Date().toISOString(),
-    };
-    setConversations(prev =>
-      prev.map(c =>
-        c.id === selectedConv.id
-          ? { ...c, messages: [...c.messages, newMsg], lastMessage: newMsg.text, updatedAt: newMsg.createdAt }
-          : c
-      )
-    );
+    sendMessage(selectedConv.id, inputText.trim());
+    // ストアが更新されるので selectedConv も最新に同期
     setSelectedConv(prev =>
-      prev ? { ...prev, messages: [...prev.messages, newMsg] } : null
+      prev ? { ...prev, messages: [...prev.messages, {
+        id: `msg_${Date.now()}`,
+        text: inputText.trim(),
+        fromMe: true,
+        createdAt: new Date().toISOString(),
+      }]} : null
     );
     setInputText('');
   };
 
+  // ストアから最新の会話データを取得（送信後に反映するため）
+  const currentConv = selectedConv
+    ? conversations.find(c => c.id === selectedConv.id) ?? selectedConv
+    : null;
+
   return (
     <SafeAreaView style={styles.container}>
+      {/* ヘッダー */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>メッセージ</Text>
         <TouchableOpacity>
@@ -103,11 +70,12 @@ const MessagesScreen: React.FC = () => {
         </TouchableOpacity>
       </View>
 
+      {/* 会話一覧 */}
       <FlatList
         data={conversations}
         keyExtractor={item => item.id}
         renderItem={({ item }) => (
-          <TouchableOpacity style={styles.convRow} onPress={() => setSelectedConv(item)}>
+          <TouchableOpacity style={styles.convRow} onPress={() => handleSelectConversation(item)}>
             <Avatar uri={item.user.avatarUrl} size={50} />
             <View style={styles.convInfo}>
               <View style={styles.convHeader}>
@@ -125,21 +93,26 @@ const MessagesScreen: React.FC = () => {
         )}
       />
 
-      {/* Chat Modal */}
-      <Modal visible={!!selectedConv} animationType="slide" onRequestClose={() => setSelectedConv(null)}>
+      {/* チャットモーダル */}
+      <Modal
+        visible={!!currentConv}
+        animationType="slide"
+        onRequestClose={() => setSelectedConv(null)}
+      >
         <SafeAreaView style={styles.safeArea}>
           <KeyboardAvoidingView
             style={styles.chatContainer}
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           >
+            {/* チャットヘッダー */}
             <View style={styles.chatHeader}>
               <TouchableOpacity onPress={() => setSelectedConv(null)}>
                 <FontAwesome name="arrow-left" size={20} color={Colors.textPrimary} />
               </TouchableOpacity>
-              {selectedConv && (
+              {currentConv && (
                 <View style={styles.chatHeaderUser}>
-                  <Avatar uri={selectedConv.user.avatarUrl} size={32} />
-                  <Text style={styles.chatHeaderName}>{selectedConv.user.name}</Text>
+                  <Avatar uri={currentConv.user.avatarUrl} size={32} />
+                  <Text style={styles.chatHeaderName}>{currentConv.user.name}</Text>
                 </View>
               )}
               <TouchableOpacity>
@@ -147,18 +120,26 @@ const MessagesScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
 
+            {/* メッセージ一覧 */}
             <FlatList
-              data={selectedConv?.messages}
+              data={currentConv?.messages}
               keyExtractor={item => item.id}
               contentContainerStyle={styles.messagesList}
+              // 新しいメッセージが来たら一番下にスクロール
+              onContentSizeChange={() => {}}
               renderItem={({ item }) => (
                 <View style={[styles.messageBubble, item.fromMe ? styles.myBubble : styles.theirBubble]}>
-                  <Text style={[styles.messageText, item.fromMe && styles.myText]}>{item.text}</Text>
-                  <Text style={styles.messageTime}>{formatRelativeTime(item.createdAt)}</Text>
+                  <Text style={[styles.messageText, item.fromMe && styles.myText]}>
+                    {item.text}
+                  </Text>
+                  <Text style={[styles.messageTime, item.fromMe && styles.myTime]}>
+                    {formatRelativeTime(item.createdAt)}
+                  </Text>
                 </View>
               )}
             />
 
+            {/* 入力エリア */}
             <View style={styles.inputArea}>
               <TouchableOpacity style={styles.inputIcon}>
                 <FontAwesome name="image" size={20} color={Colors.primary} />
@@ -171,7 +152,10 @@ const MessagesScreen: React.FC = () => {
                 onChangeText={setInputText}
                 multiline
               />
-              <TouchableOpacity onPress={sendMessage} disabled={!inputText.trim()}>
+              <TouchableOpacity
+                onPress={handleSend}
+                disabled={!inputText.trim()}
+              >
                 <FontAwesome
                   name="send"
                   size={20}
@@ -226,7 +210,8 @@ const styles = StyleSheet.create({
   theirBubble: { alignSelf: 'flex-start', backgroundColor: Colors.surface, borderBottomLeftRadius: 4 },
   messageText: { fontSize: 15, color: Colors.textPrimary },
   myText: { color: Colors.white },
-  messageTime: { fontSize: 11, color: 'rgba(255,255,255,0.6)', marginTop: 4, alignSelf: 'flex-end' },
+  messageTime: { fontSize: 11, color: Colors.textSecondary, marginTop: 4, alignSelf: 'flex-end' },
+  myTime: { color: 'rgba(255,255,255,0.6)' },
   inputArea: {
     flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md,

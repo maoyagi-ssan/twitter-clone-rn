@@ -15,6 +15,8 @@ import { Tweet } from '../types';
 import { formatCount, formatFullDate, formatRelativeTime } from '../utils/format';
 import { useTweetStore } from '../store/tweetStore';
 import { useReplyStore } from '../store/replyStore';
+import { useFollowStore } from '../store/followStore';
+import { useUserStore } from '../store/userStore';
 import Avatar from '../components/Avatar';
 import ComposeModal from '../components/ComposeModal';
 import { MOCK_TWEETS } from '../data/mockData';
@@ -26,10 +28,13 @@ const TweetDetailScreen: React.FC = () => {
   const navigation = useNavigation();
   const { tweets, toggleLike, toggleRetweet, toggleBookmark, incrementRepliesCount } = useTweetStore();
   const { replies, fetchReplies, addReply, toggleReplyLike } = useReplyStore();
+  const { toggleFollow, isFollowing } = useFollowStore();
+  const { profile } = useUserStore();
   const [replyVisible, setReplyVisible] = useState(false);
 
   const tweetId = route.params.tweetId;
 
+  // ツイートをストア→モックの順に探す
   const tweet =
     tweets.find(t => t.id === tweetId) ??
     MOCK_TWEETS.find(t => t.id === tweetId);
@@ -84,9 +89,16 @@ const TweetDetailScreen: React.FC = () => {
             </View>
             <Text style={styles.username}>@{tweet.author.username}</Text>
           </View>
-          <TouchableOpacity style={styles.followButton}>
-            <Text style={styles.followText}>フォロー</Text>
-          </TouchableOpacity>
+          {tweet.author.id !== profile?.id && (
+            <TouchableOpacity
+              style={[styles.followButton, isFollowing(tweet.author.id) && styles.followingButton]}
+              onPress={() => toggleFollow(tweet.author.id)}
+            >
+              <Text style={[styles.followText, isFollowing(tweet.author.id) && styles.followingText]}>
+                {isFollowing(tweet.author.id) ? 'フォロー中' : 'フォロー'}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         <Text style={styles.content}>{tweet.content}</Text>
@@ -229,7 +241,9 @@ const styles = StyleSheet.create({
     borderWidth: 1.5, borderColor: Colors.textPrimary,
     borderRadius: 20, paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs,
   },
+  followingButton: { borderColor: Colors.border },
   followText: { color: Colors.textPrimary, fontWeight: '700', fontSize: 14 },
+  followingText: { color: Colors.textSecondary },
   content: { fontSize: 20, color: Colors.textPrimary, lineHeight: 28, marginBottom: Spacing.md },
   tweetImage: { width: '100%', height: 220, borderRadius: 12, marginBottom: Spacing.md },
   timestamp: {

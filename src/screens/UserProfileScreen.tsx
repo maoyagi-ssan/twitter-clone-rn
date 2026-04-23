@@ -16,6 +16,7 @@ import Avatar from '../components/Avatar';
 import { MOCK_USERS, CURRENT_USER } from '../data/mockData';
 import { formatCount } from '../utils/format';
 import { useTweetStore } from '../store/tweetStore';
+import { useFollowStore } from '../store/followStore';
 
 type UserProfileRouteProp = RouteProp<{ UserProfile: { userId: string } }, 'UserProfile'>;
 
@@ -23,6 +24,7 @@ const UserProfileScreen: React.FC = () => {
   const route = useRoute<UserProfileRouteProp>();
   const navigation = useNavigation();
   const { tweets, toggleLike, toggleRetweet, toggleBookmark } = useTweetStore();
+  const { toggleFollow, isFollowing } = useFollowStore();
 
   const user = route.params.userId === CURRENT_USER.id
     ? CURRENT_USER
@@ -52,10 +54,11 @@ const UserProfileScreen: React.FC = () => {
         <View style={styles.avatarRow}>
           <Avatar uri={user.avatarUrl} size={72} />
           <TouchableOpacity
-            style={[styles.followButton, user.isFollowing && styles.followingButton]}
+            style={[styles.followButton, isFollowing(user.id) && styles.followingButton]}
+            onPress={() => toggleFollow(user.id)}
           >
-            <Text style={[styles.followText, user.isFollowing && styles.followingText]}>
-              {user.isFollowing ? 'フォロー中' : 'フォロー'}
+            <Text style={[styles.followText, isFollowing(user.id) && styles.followingText]}>
+              {isFollowing(user.id) ? 'フォロー中' : 'フォロー'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -134,11 +137,11 @@ const styles = StyleSheet.create({
     marginTop: -36, marginBottom: Spacing.md,
   },
   followButton: {
-    borderWidth: 1.5, borderColor: Colors.textPrimary,
-    borderRadius: 20, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm,
+    borderWidth: 1.5, borderColor: Colors.textSecondary,
+    borderRadius: 20, paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs,
   },
   followingButton: { borderColor: Colors.border },
-  followText: { color: Colors.textPrimary, fontWeight: '700', fontSize: 14 },
+  followText: { color: Colors.textPrimary, fontWeight: '700', fontSize: 13 },
   followingText: { color: Colors.textSecondary },
   displayName: { fontSize: 20, fontWeight: '800', color: Colors.textPrimary },
   handle: { fontSize: 15, color: Colors.textSecondary, marginTop: 2 },

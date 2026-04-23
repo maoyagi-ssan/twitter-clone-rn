@@ -3,27 +3,33 @@
  * Zustand を使ったツイートのグローバル状態管理
  *
  * 設計のポイント：
- * - persist ミドルウェアで AsyncStorage に自動保存し、再起動後もデータを維持
- * - いいね・リツイートは「楽観的UI更新」を採用
- *   → ボタンを押した瞬間に画面を更新し、API失敗時のみ元に戻す
+ * - Firestore のリアルタイムリスナーでタイムラインを同期
+ * - 投稿は Firestore に保存 → 全ユーザーに即座に反映
+ * - いいね・リツイート・ブックマークは楽観的UI更新
+ * - AsyncStorage でいいね・ブックマーク状態をローカル保存
  */
 
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Tweet } from '../types';
-import { tweetApi } from '../services/api';
+import { postTweetToFirestore, subscribeToTimeline } from '../services/firestoreTweetService';
+import { MOCK_TWEETS } from '../data/mockData';
+import { useUserStore } from './userStore';
 
 interface TweetState {
   tweets: Tweet[];
-  isLoading: boolean;    // 初回ロード中フラグ
-  isRefreshing: boolean; // プルリフレッシュ中フラグ
-  error: string | null;  // エラーメッセージ（null = エラーなし）
+  isLoading: boolean;
+  isRefreshing: boolean;
+  error: string | null;
+  // いいね・ブックマーク状態をローカルで保持（Firestoreと別管理）
+  likedIds: string[];
+  bookmarkedIds: string[];
 
-  fetchTweets: () => Promise<void>;
+  subscribeTimeline: () => () => void;
   refreshTweets: () => Promise<void>;
-  toggleLike: (tweetId: string) => Promise<void>;
-  toggleRetweet: (tweetId: string) => Promise<void>;
+  toggleLike: (tweetId: string) => void;
+  toggleRetweet: (tweetId: string) => void;
   toggleBookmark: (tweetId: string) => void;
   addTweet: (content: string, imageUris?: string[]) => Promise<void>;
   incrementRepliesCount: (tweetId: string) => void;
@@ -36,69 +42,62 @@ export const useTweetStore = create<TweetState>()(
       isLoading: false,
       isRefreshing: false,
       error: null,
+      likedIds: [],
+      bookmarkedIds: [],
 
       /**
-       * タイムラインを初回取得する
-       * AsyncStorage に保存済みデータがある場合はスキップ
+       * Firestore のリアルタイムリスナーを開始する
+       * useEffect で呼び出し、アンマウント時に返り値（unsubscribe）を呼ぶ
        */
-      fetchTweets: async () => {
-        if (get().tweets.length > 0) return;
-        set({ isLoading: true, error: null });
-        try {
-          const tweets = await tweetApi.getTimeline();
-          set({ tweets, isLoading: false });
-        } catch (e) {
-          set({ error: 'タイムラインの取得に失敗しました', isLoading: false });
-        }
+      subscribeTimeline: () => {
+        set({ isLoading: true });
+        const unsubscribe = subscribeToTimeline(firestoreTweets => {
+          const { likedIds, bookmarkedIds } = get();
+          // Firestoreのツイートとローカルのいいね・ブックマーク状態をマージ
+          const merged = firestoreTweets.map(t => ({
+            ...t,
+            isLiked: likedIds.includes(t.id),
+            isBookmarked: bookmarkedIds.includes(t.id),
+          }));
+          // モックデータも末尾に追加（タイムラインを賑やかにする）
+          const mockWithState = MOCK_TWEETS.map(t => ({
+            ...t,
+            isLiked: likedIds.includes(t.id),
+            isBookmarked: bookmarkedIds.includes(t.id),
+          }));
+          set({ tweets: [...merged, ...mockWithState], isLoading: false });
+        });
+        return unsubscribe;
       },
 
-      /**
-       * プルリフレッシュ時にタイムラインを再取得する
-       */
       refreshTweets: async () => {
-        set({ isRefreshing: true, error: null });
-        try {
-          const tweets = await tweetApi.getTimeline();
-          // 自分の投稿（CURRENT_USER.id = 'u0'）でAPIに存在しないものだけ残す
-          const myTweets = get().tweets.filter(
-            t => t.author.id === 'u0' && !tweets.some(r => r.id === t.id)
-          );
-          set({ tweets: [...myTweets, ...tweets], isRefreshing: false });
-        } catch (e) {
-          set({ error: '更新に失敗しました', isRefreshing: false });
-        }
+        set({ isRefreshing: true });
+        await new Promise(resolve => setTimeout(resolve, 500));
+        set({ isRefreshing: false });
       },
 
       /**
-       * いいねの切り替え
+       * いいねの切り替え（楽観的UI更新）
+       * ローカル状態を先に更新し、likedIds に保存
        */
-      toggleLike: async (tweetId: string) => {
-        // Step1: 先に画面を更新
+      toggleLike: (tweetId: string) => {
+        const { likedIds } = get();
+        const isLiked = likedIds.includes(tweetId);
+        const newLikedIds = isLiked
+          ? likedIds.filter(id => id !== tweetId)
+          : [...likedIds, tweetId];
+
         set(state => ({
+          likedIds: newLikedIds,
           tweets: state.tweets.map(t =>
             t.id === tweetId
-              ? { ...t, isLiked: !t.isLiked, likesCount: t.isLiked ? t.likesCount - 1 : t.likesCount + 1 }
+              ? { ...t, isLiked: !isLiked, likesCount: isLiked ? t.likesCount - 1 : t.likesCount + 1 }
               : t
           ),
         }));
-        try {
-          await tweetApi.toggleLike(tweetId);
-        } catch (e) {
-          set(state => ({
-            tweets: state.tweets.map(t =>
-              t.id === tweetId
-                ? { ...t, isLiked: !t.isLiked, likesCount: t.isLiked ? t.likesCount - 1 : t.likesCount + 1 }
-                : t
-            ),
-          }));
-        }
       },
 
-      /**
-       * リツイートの切り替え
-       * いいねと同様の楽観的UI更新パターンを採用
-       */
-      toggleRetweet: async (tweetId: string) => {
+      toggleRetweet: (tweetId: string) => {
         set(state => ({
           tweets: state.tweets.map(t =>
             t.id === tweetId
@@ -106,67 +105,61 @@ export const useTweetStore = create<TweetState>()(
               : t
           ),
         }));
-        try {
-          await tweetApi.toggleRetweet(tweetId);
-        } catch (e) {
-          // ロールバック
-          set(state => ({
-            tweets: state.tweets.map(t =>
-              t.id === tweetId
-                ? { ...t, isRetweeted: !t.isRetweeted, retweetsCount: t.isRetweeted ? t.retweetsCount - 1 : t.retweetsCount + 1 }
-                : t
-            ),
-          }));
-        }
       },
 
       /**
        * ブックマークの切り替え
-       * オフライン操作のみでAPIは叩かない（ローカル保存のみ）
+       * bookmarkedIds にローカル保存
        */
       toggleBookmark: (tweetId: string) => {
+        const { bookmarkedIds } = get();
+        const isBookmarked = bookmarkedIds.includes(tweetId);
+        const newBookmarkedIds = isBookmarked
+          ? bookmarkedIds.filter(id => id !== tweetId)
+          : [...bookmarkedIds, tweetId];
+
         set(state => ({
+          bookmarkedIds: newBookmarkedIds,
           tweets: state.tweets.map(t =>
-            t.id === tweetId ? { ...t, isBookmarked: !t.isBookmarked } : t
+            t.id === tweetId ? { ...t, isBookmarked: !isBookmarked } : t
           ),
         }));
       },
 
       /**
-       * 新しいツイートを投稿する
-       * APIで投稿後、タイムラインの先頭に追加して即座に表示する
+       * ツイートを Firestore に投稿する
+       * 投稿後はリアルタイムリスナーが自動でタイムラインを更新する
        */
       addTweet: async (content: string, imageUris?: string[]) => {
+        const profile = useUserStore.getState().profile;
+        if (!profile) {
+          set({ error: 'ログインしてください' });
+          return;
+        }
         try {
-          const newTweet = await tweetApi.postTweet(content, undefined, imageUris);
-          // タイムラインの先頭に追加（最新順を維持）
-          set(state => ({ tweets: [newTweet, ...state.tweets] }));
+          await postTweetToFirestore(content, profile, imageUris);
+          // リスナーが自動更新するので手動追加不要
         } catch (e) {
+          console.error('投稿エラー:', e);
           set({ error: '投稿に失敗しました' });
         }
       },
 
-      /**
-       * 返信数を1増やす
-       * TweetDetailScreen で返信が追加されたときに呼ばれる
-       * タイムラインの該当ツイートのカウントをリアルタイムで更新する
-       */
       incrementRepliesCount: (tweetId: string) => {
         set(state => ({
           tweets: state.tweets.map(t =>
-            t.id === tweetId
-              ? { ...t, repliesCount: t.repliesCount + 1 }
-              : t
+            t.id === tweetId ? { ...t, repliesCount: t.repliesCount + 1 } : t
           ),
         }));
       },
     }),
     {
-      name: 'tweet-storage', // AsyncStorage のキー名
+      name: 'tweet-storage',
       storage: createJSONStorage(() => AsyncStorage),
-      // ローディング状態は保存不要なので tweets のみ永続化
+      // いいね・ブックマーク状態のみ永続化
       partialize: state => ({
-        tweets: state.tweets,
+        likedIds: state.likedIds,
+        bookmarkedIds: state.bookmarkedIds,
       }),
     }
   )
