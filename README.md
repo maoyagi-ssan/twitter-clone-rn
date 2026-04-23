@@ -1,4 +1,4 @@
-# 🐦 X Clone - React Native
+# 🐦 sns sample - React Native
 
 X（旧Twitter）ライクなSNSアプリのモバイルクライアントです。React Native + TypeScript + Expo で構築されています。
 
