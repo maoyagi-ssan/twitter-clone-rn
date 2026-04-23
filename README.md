@@ -1,6 +1,6 @@
 # 🐦 sns sample - React Native
 
-X（旧Twitter）ライクなSNSアプリのモバイルクライアントです。React Native + TypeScript + Expo で構築されています。
+SNSアプリのモバイルクライアントです。React Native + TypeScript + Expo で構築されています。
 
 ## 📱 スクリーンショット
 
@@ -44,7 +44,7 @@ X（旧Twitter）ライクなSNSアプリのモバイルクライアントです
 ## 📂 プロジェクト構成
 
 ```
-twitter-clone-rn/
+react-native-sns-sample/
 ├── App.tsx                          # エントリーポイント
 ├── src/
 │   ├── navigation/
@@ -91,8 +91,8 @@ twitter-clone-rn/
 
 ```bash
 # リポジトリをクローン
-git clone https://github.com/YOUR_USERNAME/twitter-clone-rn.git
-cd twitter-clone-rn
+git clone https://github.com/YOUR_USERNAME/react-native-sns-sample.git
+cd react-native-sns-sample
 
 # 依存関係のインストール
 npm install
